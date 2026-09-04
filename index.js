@@ -1,308 +1,155 @@
-var tcp = require('../../tcp');
-var instance_skel = require('../../instance_skel');
-var presets = require('./presets.js');
-var actions = require('./actions.js');
+const { InstanceBase, InstanceStatus, Regex, runEntrypoint, TCPHelper } = require('@companion-module/base')
+const legacyActions = require('./actions.js')
+const legacyPresets = require('./presets.js')
+const { buildCommand } = require('./protocol.js')
 
-var debug;
-var log;
-
-function instance(system, id, config) {
-	var self = this;
-
-	// super-constructor
-	instance_skel.apply(this, arguments);
-
-	self.actions(); // export actions
-	self.init_presets();
-
-	return self;
-}
-
-instance.prototype.updateConfig = function (config) {
-	var self = this;
-	self.init_presets();
-
-	if (self.socket !== undefined) {
-		self.socket.destroy();
-		delete self.socket;
+class LumensMediaProcessorInstance extends InstanceBase {
+	constructor(internal) {
+		super(internal)
+		this.socket = undefined
 	}
 
-	self.config = config;
-
-	self.init_tcp();
-};
-
-instance.prototype.init = function () {
-	var self = this;
-
-	debug = self.debug;
-	log = self.log;
-	self.init_presets();
-	self.init_tcp();
-};
-
-instance.prototype.init_tcp = function () {
-	var self = this;
-
-	if (self.socket !== undefined) {
-		self.socket.destroy();
-		delete self.socket;
-		console.log("socket destroy!\n");
+	async init(config) {
+		this.config = config
+		this.initActions()
+		this.initPresets()
+		this.initTcp()
 	}
 
-	self.status(self.STATE_WARNING, 'Connecting');
-	console.log("socket Connecting!\n");
-
-	if (self.config.host) {
-		self.socket = new tcp(self.config.host, self.config.port);
-
-		self.socket.on('status_change', function (status, message) {
-			self.status(status, message);
-			console.log(message);
-			console.log("\n");
-		});
-
-		self.socket.on('error', function (err) {
-			debug("Network error", err);
-			self.status(self.STATE_ERROR, err);
-			self.log('error', "Network error: " + err.message);
-			console.log('error', "Network error: " + err.message);
-		});
-
-		self.socket.on('connect', function () {
-			self.status(self.STATE_OK);
-			debug("Connected");
-			console.log("Connected");
-		})
-
-		self.socket.on('data', function (data) { });
-	}
-};
-
-// Return config fields for web config
-instance.prototype.config_fields = function () {
-	var self = this;
-
-	return [
-		{
-			type: 'text',
-			id: 'info',
-			label: 'Information',
-			width: 12,
-			value: `
-				<div class="alert alert-danger">
-					<h3>Lumens : 「We Make Your Job Easier」 !</h3>
-						This module controls LUMENS media processor with TCP over IP protocol.
-						<br>
-						For more details about Lumens media processor, please refer to... 
-						<br>
-						<a href="https://www.mylumens.com/en/Products/3/Media-Processor" target="_new" class="btn btn-warning mr-1">Media Processor info.</a>					
-					<br><br><br>
-					<h4>Please fill in the IP below</h4>
-				</div>
-			`
-		},
-		{
-			type: 'textinput',
-			id: 'host',
-			label: 'Target IP (for example : 192.168.4.54)',
-			width: 6,
-			regex: self.REGEX_IP
-		},
-		{
-			type: 'textinput',
-			id: 'port',
-			label: 'Target Port (default : 5080)',
-			width: 6,
-			default: 5080,
-			regex: self.REGEX_PORT
-		},
-	]
-};
-
-// When module gets deleted
-instance.prototype.destroy = function () {
-	var self = this;
-
-	if (self.socket !== undefined) {
-		self.socket.destroy();
+	async configUpdated(config) {
+		this.config = config
+		this.initActions()
+		this.initPresets()
+		this.initTcp()
 	}
 
-	debug("destroy", self.id);;
-};
-
-instance.prototype.init_presets = function () {
-	var self = this;
-
-	self.setPresetDefinitions(presets);
-}
-
-instance.prototype.actions = function (system) {
-	var self = this;
-
-	self.system.emit('instance_actions', self.id, actions);
-}
-
-instance.prototype.action = function (action) {
-	var self = this;
-	var opt = action.options;
-	var cmd = '';
-	var cmdLength;
-	var buf = new Buffer(32);
-
-	switch (action.action) {
-
-		case 'PowerOff':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x50\x57\x30\x0D';
-			break;
-
-		case 'PowerMode':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x53\x52' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'BackuptoUSB':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x42\x55' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'StartRecord':
-			cmdLength = 8;
-			cmd = '\x55\xF0\x04\x01\x73\x52\x43\x0D';
-			break;
-
-		case 'StopRecord':
-			cmdLength = 8;
-			cmd = '\x55\xF0\x04\x01\x73\x53\x50\x0D';
-			break;
-
-		case 'AudioVolumeInput':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x41\x56\x49' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'AudioVolumeOutput':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x41\x56\x4F' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'AudioMuteInput':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x41\x4D\x49' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'AudioMuteOutput':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x41\x4D\x4F' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'AudioTypeInput':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x41\x54\x49' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'AudioTypeOutput':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x41\x54\x4F' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'XLRInputMode':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x58\x43' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'XLRPowerMode':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x58\x50' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'VideoSourceID':
-			cmdLength = 10;
-			cmd = '\x55\xF0\x06\x01\x73\x43\x48' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'Snapshot':
-			cmdLength = 8;
-			cmd = '\x55\xF0\x04\x01\x73\x53\x53\x0D';
-			break;
-
-		case 'Layout':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x4C\x4F' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'Background':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x42\x47' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'Overlay':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x4F\x4C' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'Scene':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x54\x45' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'Macro':
-			cmdLength = 9;
-			cmd = '\x55\xF0\x05\x01\x73\x4D\x43' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'Stream':
-			cmdLength = 10;
-			cmd = '\x55\xF0\x06\x01\x73\x53\x43' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'CameraPresetRecall':
-			cmdLength = 10;
-			cmd = '\x55\xF0\x06\x01\x73\x43\x50' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'CameraSavePreset':
-			cmdLength = 10;
-			cmd = '\x55\xF0\x06\x01\x73\x43\x53' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'CameraMove':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x43\x4D' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val3, 16) & 0xFF) + '\x0D';
-			break;
-
-		case 'CameraZoom':
-			cmdLength = 11;
-			cmd = '\x55\xF0\x07\x01\x73\x43\x5A' + String.fromCharCode(parseInt(opt.val, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val2, 16) & 0xFF) + String.fromCharCode(parseInt(opt.val3, 16) & 0xFF) + '\x0D';
-			break;
-
+	async destroy() {
+		if (this.socket) {
+			this.socket.destroy()
+			this.socket = undefined
+		}
 	}
 
-	buf.write(cmd, 0, 'binary');
+	getConfigFields() {
+		return [
+			{
+				type: 'static-text',
+				id: 'info',
+				label: 'Lumens Media Processor',
+				width: 12,
+				value: 'Control a Lumens LC200 media processor through its TCP control port.',
+			},
+			{
+				type: 'textinput',
+				id: 'host',
+				label: 'Processor IP address or hostname',
+				width: 8,
+				required: true,
+				regex: Regex.SOMETHING,
+			},
+			{
+				type: 'number',
+				id: 'port',
+				label: 'TCP port',
+				width: 4,
+				default: 5080,
+				min: 1,
+				max: 65535,
+				asInteger: true,
+			},
+		]
+	}
 
-	var newbuf = buf.slice(0, cmdLength);
+	initTcp() {
+		if (this.socket) {
+			this.socket.destroy()
+			this.socket = undefined
+		}
 
-	if (cmd !== undefined) {
+		if (!this.config.host) {
+			this.updateStatus(InstanceStatus.BadConfig, 'No processor address configured')
+			return
+		}
+
+		this.updateStatus(InstanceStatus.Connecting)
+		this.socket = new TCPHelper(this.config.host, Number(this.config.port) || 5080)
+		this.socket.on('status_change', (status, message) => this.updateStatus(status, message))
+		this.socket.on('connect', () => this.updateStatus(InstanceStatus.Ok))
+		this.socket.on('error', (error) => this.log('debug', `TCP error: ${error.message}`))
+	}
+
+	initActions() {
+		const actions = {}
+		for (const [id, definition] of Object.entries(legacyActions)) {
+			actions[id] = {
+				...definition,
+				name: definition.label,
+				callback: async (action) => this.sendAction(id, action.options),
+			}
+			delete actions[id].label
+		}
+		this.setActionDefinitions(actions)
+	}
+
+	initPresets() {
+		const definitions = {}
+		const sectionsByName = new Map()
+
+		for (const [index, preset] of legacyPresets.entries()) {
+			const presetId = `legacy_${index}`
+			definitions[presetId] = {
+				type: 'simple',
+				name: preset.label,
+				style: {
+					text: preset.bank?.text ?? preset.label,
+					size: preset.bank?.size ?? 'auto',
+					color: Number(preset.bank?.color ?? 0xffffff),
+					bgcolor: Number(preset.bank?.bgcolor ?? 0),
+					pngalignment: preset.bank?.pngalignment,
+					png64: preset.bank?.png64,
+				},
+				steps: [
+					{
+						down: (preset.actions ?? []).map((action) => ({ actionId: action.action, options: action.options ?? {} })),
+						up: (preset.release_actions ?? []).map((action) => ({
+							actionId: action.action,
+							options: action.options ?? {},
+						})),
+					},
+				],
+				feedbacks: [],
+			}
+
+			if (!sectionsByName.has(preset.category)) {
+				sectionsByName.set(preset.category, {
+					id: `legacy_${sectionsByName.size}`,
+					name: preset.category,
+					definitions: [],
+				})
+			}
+			sectionsByName.get(preset.category).definitions.push({ id: presetId, name: preset.label, presetId })
+		}
+
+		this.setPresetDefinitions([...sectionsByName.values()], definitions)
+	}
+
+	sendAction(id, options) {
+		const command = buildCommand(id, options)
+		if (!command) {
+			this.log('warn', `Unsupported Lumens action: ${id}`)
+			return
+		}
+		if (!this.socket) {
+			this.log('warn', 'Lumens processor is not connected')
+			return
+		}
 
 		try {
-			debug('sending ', cmd, "to", self.config.host);
-
-			if (self.socket !== undefined && self.socket.connected) {
-				self.socket.send(buf);
-				console.log('\x1b[36m', ("====> To '" + self.config.label + "': ").padStart(25, ' '), newbuf, '\x1b[0m');	//shown in cyan, "to", self.config.host);
-			}
-			else {
-				debug('Socket not connected :(');
-				console.log('\x1b[31m', 'Socket not connected :(', '\x1b[0m');	//shown in red
-			}
-
+			this.socket.send(command)
 		} catch (error) {
-			console.log('\x1b[31m', 'Error : when sending TCP command to ', self.config.label, '\x1b[0m');	//shown in red
-			console.log(error);
+			this.log('warn', `Unable to send ${id}: ${error.message}`)
 		}
 	}
 }
 
-instance_skel.extendedBy(instance);
-exports = module.exports = instance;
+runEntrypoint(LumensMediaProcessorInstance, [])

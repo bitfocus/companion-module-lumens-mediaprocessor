@@ -1,0 +1,26 @@
+{
+	"type": "connection",
+	"id": "lumens-mediaprocessor",
+	"name": "Lumens: Media Processor",
+	"shortname": "MediaProcessor",
+	"description": "Control Lumens LC200 media processors over TCP",
+	"version": "4.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/bitfocus/companion-module-lumens-mediaprocessor.git",
+	"bugs": "https://github.com/bitfocus/companion-module-lumens-mediaprocessor/issues",
+	"maintainers": [
+		{
+			"name": "Lumens Team"
+		}
+	],
+	"legacyIds": [],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../index.js"
+	},
+	"manufacturer": "Lumens",
+	"products": ["Media Processor", "LC200"],
+	"keywords": ["Lumens", "LC200", "video", "encoder"]
+}

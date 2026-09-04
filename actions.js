@@ -351,18 +351,6 @@ var actions =
 				type: 'dropdown',
 				label: 'Overlay ID (0x00 : off)',
 				id: 'val',
-				choices: BackgroundOptions,
-			}
-		]
-	},
-
-	'Overlay': {
-		label: 'Overlay',
-		options: [
-			{
-				type: 'dropdown',
-				label: 'Overlay ID (0x00 : off)',
-				id: 'val',
 				choices: OverlaySceneOptions,
 			}
 		]
