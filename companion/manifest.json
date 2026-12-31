@@ -1,0 +1,27 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "lumens-mediaprocessor",
+	"name": "lumens-mediaprocessor",
+	"shortname": "MediaProcessor",
+	"description": "Controls Lumens CaptureVision recording and streaming systems",
+	"version": "0.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/bitfocus/companion-module-lumens-mediaprocessor.git",
+	"bugs": "https://github.com/bitfocus/companion-module-lumens-mediaprocessor/issues",
+	"maintainers": [
+		{
+			"name": "Lumens Team"
+		}
+	],
+	"runtime": {
+		"type": "node26",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../src/main.js"
+	},
+	"legacyIds": [],
+	"manufacturer": "Lumens",
+	"products": ["LC100", "LC200"],
+	"keywords": ["Recording", "Stream", "Encoder"]
+}

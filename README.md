@@ -1,19 +1,16 @@
 # companion-module-lumens-mediaprocessor
 
-See HELP.md and LICENSE
+Bitfocus Companion module. Controls Lumens CaptureVision recording and streaming systems.
 
-**V1.0.0**
--initial release for LC200
+See [HELP.md](./companion/HELP.md), [CHANGELOG.md](./companion/CHANGELOG.md) and [LICENSE](./LICENSE).
 
-**V2.0.0**
--change the catalog name as "Encode"
+## Development
 
-**V3.0.0**
--add the module version number in the HELP.md
+Requires Node.js 26 and Yarn 4 (via corepack).
 
-**V3.0.1**
--add some commands for LC100/LC100N series
-1.Audio Type Input
-2.XLR Input Mode
-3.XLR Power Mode
-4.add XLR/USB/Follow items on Audio Input Preset
+```sh
+yarn install
+yarn format    # prettier
+yarn test
+yarn package   # build the module package
+```
